@@ -539,6 +539,8 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
   const recipesById = {};
   RECIPES.forEach(r => recipesById[r.id] = r);
 
+  let EDIT_MODE = false;
+
   function esc(s){
     if (s === null || s === undefined) return '';
     return String(s)
@@ -660,7 +662,7 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
 
     app.innerHTML = `
       <div class="eyebrow">A FIELD BOOK OF RECIPES</div>
-      <h1 class="title">Feeding the Words</h1>
+      <h1 class="title" ondblclick="toggleEditMode()" style="cursor:default;">Feeding the Words</h1>
       <p class="subtitle">Entries logged from a journey across seven continents</p>
 
       <div class="map-hero">${WORLD_MAP_SVG}</div>
@@ -761,6 +763,8 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
     return `<div class="component">${label}${groups}${stepsHTML}</div>`;
   }
 
+  let editingRecipeId = null;
+
   function renderRecipe(id){
     const r = recipesById[id];
     if (!r){
@@ -768,6 +772,27 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
       return;
     }
     const meta = chapterMeta(r.chapter);
+
+    if (EDIT_MODE && editingRecipeId === id){
+      const editJSON = JSON.stringify(r, null, 2);
+      app.innerHTML = `
+        <a href="#chapter/${esc(r.chapter)}" class="home-link">&larr; BACK TO ${esc(meta.name.toUpperCase())}</a>
+        <div class="detail-header">
+          <p class="detail-eyebrow">EDITING ENTRY ${String(r.entry_number).padStart(3,'0')}</p>
+          <h2 class="detail-title">${esc(r.title)}</h2>
+        </div>
+        <p style="font-family:sans-serif;font-size:13px;color:var(--text-dim);margin:0.5rem 0;">
+          Edit the text below (ingredients, steps, notes, title). Keep the quote marks and commas — it's the same recipe data, just laid out as text. Then tap Save.
+        </p>
+        <textarea id="recipe-edit-box" style="width:100%;min-height:400px;font-family:monospace;font-size:13px;padding:10px;box-sizing:border-box;">${esc(editJSON)}</textarea>
+        <div style="margin-top:0.8rem;display:flex;gap:10px;flex-wrap:wrap;">
+          <button onclick="saveRecipeEdit('${id}')" style="background:var(--brass, #A6763D);color:#fff;border:none;padding:10px 18px;border-radius:4px;cursor:pointer;">Save</button>
+          <button onclick="cancelEditRecipe('${id}')" style="background:transparent;border:1px solid #999;padding:10px 18px;border-radius:4px;cursor:pointer;">Cancel</button>
+        </div>
+      `;
+      return;
+    }
+
     const componentsHTML = r.components.map(renderComponent).join('');
     const notesHTML = r.notes
       ? `<div class="notes-box"><span class="notes-label">MARGIN NOTE</span>${esc(r.notes)}</div>`
@@ -780,6 +805,9 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
     const sourceHTML = (r.source_file && !isFileSource)
       ? `<p class="source-line">SOURCE: ${esc(r.source_file)}</p>`
       : '';
+    const editButtonHTML = EDIT_MODE
+      ? `<button onclick="editRecipe('${id}')" style="margin:0.5rem 0 1rem;background:var(--brass, #A6763D);color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;font-family:sans-serif;font-size:13px;">✏️ Edit this entry</button>`
+      : '';
 
     app.innerHTML = `
       <a href="#chapter/${esc(r.chapter)}" class="home-link">&larr; BACK TO ${esc(meta.name.toUpperCase())}</a>
@@ -787,6 +815,7 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
         <p class="detail-eyebrow">ENTRY ${String(r.entry_number).padStart(3,'0')} — ${meta.name.toUpperCase()}</p>
         <h2 class="detail-title">${esc(r.title)}</h2>
       </div>
+      ${editButtonHTML}
       ${photoHTML}
       <div class="detail-medallion-row">
         <div class="detail-medallion" style="--m-color:${meta.color}">${horseSVG()}</div>
@@ -796,6 +825,38 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
       ${sourceHTML}
     `;
   }
+
+  window.editRecipe = function(id){
+    editingRecipeId = id;
+    renderRecipe(id);
+  };
+
+  window.cancelEditRecipe = function(id){
+    editingRecipeId = null;
+    renderRecipe(id);
+  };
+
+  window.saveRecipeEdit = function(id){
+    const box = document.getElementById('recipe-edit-box');
+    let parsed;
+    try {
+      parsed = JSON.parse(box.value);
+    } catch (e){
+      alert('That doesn\'t look like valid data — check for a missing quote mark, comma, or bracket.\n\n' + e.message);
+      return;
+    }
+    if (!parsed || typeof parsed.title !== 'string' || !Array.isArray(parsed.components)){
+      alert('This needs at least a "title" and a "components" list — please check the structure and try again.');
+      return;
+    }
+    parsed.id = id; // don't let the id drift, it's used for links and photos
+    const idx = RECIPES.findIndex(x => x.id === id);
+    if (idx === -1){ alert('Could not find this recipe to update.'); return; }
+    RECIPES[idx] = parsed;
+    recipesById[id] = parsed;
+    editingRecipeId = null;
+    renderRecipe(id);
+  };
 
   function renderAbout(){
     app.innerHTML = `
@@ -900,6 +961,78 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
     }
     if (!skipScroll) window.scrollTo(0,0);
   }
+
+  function renderEditBar(){
+    let bar = document.getElementById('edit-mode-bar');
+    if (!EDIT_MODE){
+      if (bar) bar.remove();
+      document.body.style.paddingBottom = '';
+      return;
+    }
+    document.body.style.paddingBottom = '70px';
+    if (bar) return;
+    bar = document.createElement('div');
+    bar.id = 'edit-mode-bar';
+    bar.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#2B3A2A;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;z-index:9999;font-family:sans-serif;font-size:13px;gap:10px;flex-wrap:wrap;box-shadow:0 -2px 8px rgba(0,0,0,0.3);';
+    bar.innerHTML = `
+      <span>✏️ Edit mode is on — open any recipe and tap "Edit this entry".</span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="exportSite()" style="background:#A6763D;color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;font-size:13px;">💾 Save Updated Site</button>
+        <button onclick="toggleEditMode()" style="background:transparent;color:#fff;border:1px solid #fff;padding:8px 14px;border-radius:4px;cursor:pointer;font-size:13px;">Exit Edit Mode</button>
+      </span>
+    `;
+    document.body.appendChild(bar);
+  }
+
+  window.toggleEditMode = function(){
+    EDIT_MODE = !EDIT_MODE;
+    editingRecipeId = null;
+    renderEditBar();
+    route(true);
+  };
+
+  window.exportSite = function(){
+    const btn = event && event.target;
+    const originalText = btn ? btn.textContent : null;
+    if (btn){ btn.textContent = 'Saving…'; btn.disabled = true; }
+    try {
+      let html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+      const recipesMarker = 'const RECIPES = [';
+      const rStart = html.indexOf(recipesMarker);
+      const rValueStart = rStart + recipesMarker.length - 1; // include the '['
+      const rEnd = html.indexOf('];\nconst CHAPTERS', rValueStart);
+      if (rStart === -1 || rEnd === -1){
+        alert('Could not find the recipe data in the page to update. Nothing was saved.');
+        return;
+      }
+      const newRecipesJSON = JSON.stringify(RECIPES);
+      html = html.slice(0, rValueStart) + newRecipesJSON + html.slice(rEnd + 1);
+
+      const chapterMarker = 'const CHAPTERS = {';
+      const cStart = html.indexOf(chapterMarker);
+      const cValueStart = cStart + chapterMarker.length - 1;
+      const cEnd = html.indexOf('};\nconst WORLD_MAP_SVG', cValueStart);
+      if (cStart !== -1 && cEnd !== -1){
+        const newChaptersJSON = JSON.stringify(CHAPTERS);
+        html = html.slice(0, cValueStart) + newChaptersJSON + html.slice(cEnd + 1);
+      }
+
+      const blob = new Blob([html], {type: 'text/html'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch(e){
+      alert('Something went wrong saving the file: ' + e.message);
+    } finally {
+      if (btn){ btn.textContent = originalText; btn.disabled = false; }
+    }
+  };
 
   window.addEventListener('hashchange', route);
   route();
