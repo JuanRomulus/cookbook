@@ -1047,5 +1047,14 @@ const CHAPTER_PHOTOS = {"scandinavia": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUE
 })();
 
 </script>
+<script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.error('Service worker registration failed:', err);
+        });
+      });
+    }
+    </script>
 </body>
 </html>
